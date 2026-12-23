@@ -16,6 +16,11 @@ const chatLimiter=rateLimit({
 app.use(cors());
 app.use(express.json());
 
+import requestLogin from './routes/login.route'
+import requestsApi from './routes/api.routes'
+app.use('/login',requestLogin)
+app.use('/requests',requestsApi)
+
 app.listen(PORT,()=>{
     console.log(`Server running on http://localhost:${PORT}`);
 });

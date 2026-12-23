@@ -1,10 +1,10 @@
-datasource db{
-    provider="postgresql"
-    url=env("DATABASE_URL")
+generator client {
+    provider="prisma-client-js"
 }
 
-generator client{
-    provider="prisma-client-js"
+datasource db {
+    provider = "postgresql"
+    url = env("DATABASE_URL")
 }
 
 // Компания — тенант, изоляция по companyId
@@ -172,8 +172,9 @@ model Warehouse{
     address   String?
     createdAt DateTime @default(now())
 
-    company Company @relation(fields: [companyId], references: [id], onDelete: Cascade)
-    stocks  Stock[]
+    company   Company         @relation(fields: [companyId], references: [id], onDelete: Cascade)
+    stocks    Stock[]
+    movements StockMovement[]
 }
 
 // Товар/материал

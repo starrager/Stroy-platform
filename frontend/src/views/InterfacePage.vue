@@ -69,7 +69,7 @@
             </div>
 
             <div class="topbar-actions">
-            <button class="btn-primary" @click="addRequest">
+            <button class="btn-primary" @click="openCreateModal">
                 <span>＋</span> Новая заявка
             </button>
 
@@ -268,9 +268,9 @@
                         <th>Клиент</th>
                         <th>Объект</th>
                         <th>Статус</th>
-                        <th>Ответственный</th>
+                        <th>Телефон</th>
                         <th>Создана</th>
-                        <th>Следующий шаг</th>
+                        <th>Почта</th>
                     </tr>
                     </thead>
 
@@ -278,11 +278,10 @@
                     <tr
                         v-for="request in filteredRequests"
                         :key="request.id"
-                        @click="openRequest(request)"
                     >
                         <td class="request-id">{{ request.id }}</td>
-                        <td class="client-name">{{ request.client }}</td>
-                        <td>{{ request.project }}</td>
+                        <td class="client-name">{{ request.name }}</td>
+                        <td>{{ request.message }}</td>
                         <td>
                         <span
                             class="status-badge"
@@ -296,9 +295,38 @@
                             {{ request.status }}
                         </span>
                         </td>
-                        <td>{{ request.manager }}</td>
-                        <td>{{ request.date }}</td>
-                        <td class="next-step">{{ request.next }}</td>
+                        <td>{{ request.phone }}</td>
+                        <td>{{ formatDate(request.createdAt) }}</td>
+                        <td class="next-step">{{ request.email }}</td>
+                        <td>
+                            <div class="actions-cell">
+                                <select
+                                    v-model="request.status"
+                                    class="status-select"
+                                    :class="{
+                                        'status-new':request.status==='new',
+                                        'status-work':request.status==='in_progress',
+                                        'status-estimate':request.status==='done',
+                                        'status-contract':request.status==='contract',
+                                        'status-archived':request.status==='archived'
+                                    }"
+                                    @change="updateStatus(request.id,request.status)"
+                                >
+                                    <option value="new">Новая</option>
+                                    <option value="in_progress">В работе</option>
+                                    <option value="done">Выполнена</option>
+                                    <option value="archived">Архив</option>
+                                </select>
+                            
+                                <button
+                                    class="action-delete"
+                                    title="Удалить заявку"
+                                    @click="deleteRequest(request.id)"
+                                >
+                                    ✕
+                                </button>
+                            </div>
+                        </td>
                     </tr>
 
                     <tr v-if="filteredRequests.length === 0">
@@ -322,26 +350,92 @@
                 </button>
             </div>
             </section>
+            <Teleport to="body">
+                <Transition name="modal">
+                    <div v-if="showCreateModal" class="modal-overlay" @click.self="showCreateModal=false">
+                        <div class="modal-card">
+                            <div class="modal-header">
+                                <div>
+                                    <h3>Новая заявка</h3>
+                                    <p>Заполните данные клиента</p>
+                                </div>
+                                <button class="modal-close" @click="showCreateModal=false">✕</button>
+                            </div>
+                        
+                            <form class="modal-form" @submit.prevent="createRequest">
+                                <div class="form-row">
+                                    <label>
+                                        Имя клиента *
+                                        <input v-model="newRequest.name" type="text" placeholder="Иван Иванов" required>
+                                    </label>
+                                    <label>
+                                        Телефон *
+                                        <input v-model="newRequest.phone" type="tel" placeholder="+7 (__) ___-__-__" required>
+                                    </label>
+                                </div>
+                            
+                                <label>
+                                    Email *
+                                    <input v-model="newRequest.email" type="email" placeholder="client@mail.ru" required>
+                                </label>
+                            
+                                <label>
+                                    Сообщение *
+                                    <textarea v-model="newRequest.message" rows="4" placeholder="Опишите задачу клиента" required></textarea>
+                                </label>
+                            
+                                <div class="modal-actions">
+                                    <button type="button" class="btn-cancel" @click="showCreateModal=false">Отмена</button>
+                                    <button type="submit" class="btn-primary" :disabled="creating">
+                                        {{ creating ? 'Создание...' : 'Создать заявку' }}
+                                    </button>
+                                </div>
+                            </form>
+                        </div>
+                    </div>
+                </Transition>
+            </Teleport>
         </div>
         </main>
     </div>
 </template>
 
 <script setup lang="ts">
-import {ref,computed} from 'vue'
+import {ref,computed,onMounted} from 'vue'
+import axios from 'axios'
 
 type MenuItem={name:string;icon:string;count?:string}
 type MenuGroup={title:string;items:MenuItem[]}
 type Stat={label:string;value:string;change:string;note:string;icon:string;color:string}
 type Stage={name:string;count:number;width:number}
 type AttentionItem={icon:string;title:string;description:string;count:number;color:string}
-type RequestItem={id:string;client:string;project:string;status:string;manager:string;date:string;next:string}
+type RequestItem={id:number;name:string;message:string;status:string;phone:string;createdAt:string;email:string}
 
 const activeSection=ref<string>('Обзор')
 const period=ref<string>('1–19 дек. 2026')
 const search=ref<string>('')
 const statusFilter=ref<string>('Все заявки')
 const showNotifications=ref<boolean>(false)
+const showCreateModal=ref(false)
+const creating=ref(false)
+const newRequest=ref({
+    name:'',
+    phone:'',
+    email:'',
+    message:''
+})
+
+const openCreateModal=()=>{
+    newRequest.value={name:'',phone:'',email:'',message:''}
+    showCreateModal.value=true
+}
+
+const formatDate=(iso:string)=>new Date(iso).toLocaleString('ru-RU',{
+    day:'2-digit',
+    month:'short',
+    hour:'2-digit',
+    minute:'2-digit'
+})
 
 const menu:MenuGroup[]=[
     {
@@ -436,61 +530,15 @@ const attention:AttentionItem[]=[
     }
 ]
 
-const requests=ref<RequestItem[]>([
-    {
-        id:'#128',
-        client:'ООО «ГрандСтрой»',
-        project:'ЖК «Северный»',
-        status:'Новая',
-        manager:'Анна Морозова',
-        date:'19 дек., 14:32',
-        next:'Позвонить клиенту'
-    },
-    {
-        id:'#127',
-        client:'Александр Иванов',
-        project:'Земляные работы',
-        status:'В работе',
-        manager:'Игорь Петров',
-        date:'19 дек., 11:16',
-        next:'Подготовить смету'
-    },
-    {
-        id:'#126',
-        client:'ТехноПарк',
-        project:'Логистический парк',
-        status:'Смета отправлена',
-        manager:'Анна Морозова',
-        date:'18 дек., 16:45',
-        next:'Ожидание ответа'
-    },
-    {
-        id:'#125',
-        client:'ООО «Монолит»',
-        project:'Монолитные работы',
-        status:'Договор',
-        manager:'Дмитрий Соколов',
-        date:'18 дек., 12:20',
-        next:'Согласовать договор'
-    },
-    {
-        id:'#124',
-        client:'Сергей Волков',
-        project:'Аренда экскаватора',
-        status:'В работе',
-        manager:'Игорь Петров',
-        date:'17 дек., 09:45',
-        next:'Уточнить сроки'
-    }
-])
+const requests=ref<RequestItem[]>([])
 
 const filteredRequests=computed<RequestItem[]>(()=>{
     return requests.value.filter((request:RequestItem)=>{
         const matchesSearch=[
             request.id,
-            request.client,
-            request.project,
-            request.manager
+            request.name,
+            request.message,
+            request.phone
         ].join(' ').toLowerCase().includes(search.value.toLowerCase())
 
         const matchesStatus=
@@ -519,23 +567,71 @@ function navigate(name:string):void{
     activeSection.value=name
 }
 
-function openRequest(request:RequestItem):void{
-    alert(`Заявка ${request.id}\n${request.client}\n${request.project}`)
+const getRequests=async()=>{
+    try{
+        const response=await axios.get('http://localhost:5178/requests',{
+            headers:{Authorization:`Bearer ${localStorage.getItem('token')}`}
+        })
+
+        requests.value=response.data
+    }catch(error){
+        console.error(error)
+        alert('Error getting requests')
+    }
 }
 
-function addRequest():void{
-    const id=Math.max(...requests.value.map((r:RequestItem)=>Number(r.id.replace('#',''))))+1
-    requests.value.unshift({
-        id:`#${id}`,
-        client:'Новый клиент',
-        project:'Новый объект',
-        status:'Новая',
-        manager:'Не назначен',
-        date:'21 дек., 14:30',
-        next:'Связаться с клиентом'
-    })
-    activeSection.value='Заявки'
+// const getUser=async()=>{
+//     try{
+        
+//     }catch(error){
+//         console.error(error)
+//         alert('Error getting user')
+//     }
+// }
+
+const createRequest=async()=>{
+    if(!newRequest.value.name||!newRequest.value.phone||!newRequest.value.email||!newRequest.value.message)return
+    
+    creating.value=true
+    try{
+        const response=await axios.post('http://localhost:5178/api/requests/add',newRequest.value,
+            {headers:{Authorization:`Bearer ${localStorage.getItem('token')}`}}
+        )
+        showCreateModal.value=false
+        await getRequests()
+    }catch(error){
+        console.error(error)
+        alert('Error create a request')
+    }finally{creating.value=false}
 }
+
+const updateStatus=async(id:number,status:string)=>{
+    try{
+        const response=await axios.put('http://localhost:5178/requests/update',{id,status},{
+            headers:{Authorization:`Bearer ${localStorage.getItem('token')}`}
+        })
+        if(!response)return
+        getRequests()
+    }catch(error){
+        console.error(error)
+    }
+}
+
+const deleteRequest=async(id:number)=>{
+    try{
+        const response=await axios.delete(`http://localhost:5178/requests/delete/${id}`,{
+            headers:{Authorization:`Bearer ${localStorage.getItem('token')}`}
+        })
+        if(!response)return
+        getRequests()
+    }catch(error){
+        console.error(error)
+    }
+}
+
+onMounted(()=>{
+    getRequests()
+})
 </script>
 
 <style scoped>
@@ -548,7 +644,7 @@ function addRequest():void{
     text-rendering:optimizeLegibility;
     --dark:#17232e;
     --dark-hover:#263440;
-    --orange:#ff642f;
+    --orange:#c7451a;
     --text:#202b35;
     --muted:#929ba3;
     --border:#e9ebed;
@@ -568,6 +664,253 @@ button,input,select{
 }
 button{
     cursor:pointer;
+}
+.actions-cell{
+    display:flex;
+    align-items:center;
+    gap:8px;
+}
+.status-select{
+    height:32px;
+    padding:0 28px 0 10px;
+    border:1px solid var(--border);
+    border-radius:6px;
+    background:#fff;
+    color:var(--text);
+    font-size:13px;
+    font-weight:700;
+    outline:none;
+    cursor:pointer;
+    appearance:none;
+    background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6' viewBox='0 0 10 6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%2388939b' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+    background-repeat:no-repeat;
+    background-position:right 10px center;
+    transition:border-color .2s;
+}
+.status-select:hover,
+.status-select:focus{
+    border-color:var(--orange);
+}
+.status-select.status-new{
+    background-color:#fff0e8;
+    color:#7b0f09;
+    border-color:#ffd8c4;
+}
+.status-select.status-work{
+    background-color:#edf5ff;
+    color:#4387c0;
+    border-color:#cfe2f7;
+}
+.status-select.status-estimate{
+    background-color:#edf8f1;
+    color:#39966b;
+    border-color:#c9ebd7;
+}
+.status-select.status-contract{
+    background-color:#f0edff;
+    color:#7862b7;
+    border-color:#d9d1f5;
+}
+.status-select.status-archived{
+    background-color:#f1f2f3;
+    color:#7b858c;
+    border-color:#dfe2e4;
+}
+.action-delete{
+    width:32px;
+    height:32px;
+    display:grid;
+    place-items:center;
+    border:1px solid var(--border);
+    border-radius:6px;
+    background:#fff;
+    color:#98a1a8;
+    font-size:14px;
+    line-height:1;
+    cursor:pointer;
+    transition:color .2s,border-color .2s,background .2s;
+}
+.action-delete:hover{
+    color:#741f12;
+    border-color:#f3c4bc;
+    background:#fff5f3;
+}
+.action-view{
+    height:32px;
+    padding:0 12px;
+    border:1px solid var(--border);
+    border-radius:6px;
+    background:#fff;
+    color:#4d5962;
+    font-size:13px;
+    font-weight:700;
+    cursor:pointer;
+    transition:border-color .2s,color .2s;
+}
+.action-view:hover{
+    border-color:var(--orange);
+    color:var(--orange);
+}
+@media (max-width:480px){
+    .actions-cell{
+        gap:6px;
+    }
+    .status-select{
+        height:30px;
+        font-size:12px;
+        padding:0 24px 0 8px;
+    }
+    .action-delete,
+    .action-view{
+        height:30px;
+    }
+}
+.modal-overlay{
+    position:fixed;
+    inset:0;
+    background:rgba(15,18,18,.6);
+    backdrop-filter:blur(4px);
+    display:flex;
+    align-items:center;
+    justify-content:center;
+    z-index:9999;
+    padding:20px;
+}
+.modal-card{
+    width:100%;
+    max-width:520px;
+    background:white;
+    border:1px solid var(--border);
+    border-radius:12px;
+    box-shadow:0 20px 50px rgba(0,0,0,.2);
+    overflow:hidden;
+}
+.modal-header{
+    display:flex;
+    justify-content:space-between;
+    align-items:flex-start;
+    padding:22px 24px 18px;
+    border-bottom:1px solid var(--border);
+}
+.modal-header h3{
+    font-size:20px;
+    font-weight:800;
+}
+.modal-header p{
+    margin-top:4px;
+    color:var(--muted);
+    font-size:14px;
+}
+.modal-close{
+    border:none;
+    background:transparent;
+    color:#8a969d;
+    font-size:20px;
+    cursor:pointer;
+    line-height:1;
+}
+.modal-close:hover{
+    color:var(--text);
+}
+.modal-form{
+    padding:22px 24px 24px;
+    display:flex;
+    flex-direction:column;
+    gap:16px;
+}
+.modal-form label{
+    display:flex;
+    flex-direction:column;
+    gap:7px;
+    font-size:14px;
+    font-weight:700;
+    color:#36434c;
+}
+.modal-form input,
+.modal-form textarea{
+    width:100%;
+    padding:12px 14px;
+    border:1px solid var(--border);
+    border-radius:7px;
+    font-family:inherit;
+    font-size:15px;
+    color:var(--text);
+    outline:none;
+    transition:border-color .2s;
+}
+.modal-form input:focus,
+.modal-form textarea:focus{
+    border-color:var(--orange);
+}
+.modal-form textarea{
+    resize:vertical;
+    min-height:90px;
+}
+.form-row{
+    display:grid;
+    grid-template-columns:1fr 1fr;
+    gap:14px;
+}
+.modal-actions{
+    display:flex;
+    gap:12px;
+    margin-top:6px;
+}
+.btn-cancel{
+    flex:1;
+    padding:12px;
+    border:1px solid var(--border);
+    border-radius:7px;
+    background:white;
+    color:var(--text);
+    font-size:15px;
+    font-weight:700;
+    cursor:pointer;
+}
+.btn-cancel:hover{
+    background:#f5f6f7;
+}
+.btn-primary{
+    flex:1;
+    padding:12px;
+    border:none;
+    border-radius:7px;
+    background:var(--orange);
+    color:white;
+    font-size:15px;
+    font-weight:800;
+    cursor:pointer;
+}
+.btn-primary:disabled{
+    opacity:.6;
+    cursor:wait;
+}
+.modal-enter-active,
+.modal-leave-active{
+    transition:opacity .15s ease;
+}
+.modal-enter-from,
+.modal-leave-to{
+    opacity:0;
+}
+.modal-enter-active .modal-card,
+.modal-leave-active .modal-card{
+    transition:transform .15s ease;
+}
+.modal-enter-from .modal-card,
+.modal-leave-to .modal-card{
+    transform:translateY(16px) scale(.97);
+}
+@media (max-width:600px){
+    .form-row{
+        grid-template-columns:1fr;
+    }
+    .modal-header{
+        padding:18px 18px 14px;
+    }
+    .modal-form{
+        padding:18px;
+    }
 }
 .app-shell{
     min-height:100vh;
