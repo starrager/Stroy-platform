@@ -61,8 +61,90 @@ const newRequests=async()=>{
     }
 }
 
+const createObject=async()=>{
+    try{
+        const company=await prisma.company.findFirst({where:{id:1}})
+        if(!company)return
+        const project1=await prisma.project.create({data:{
+            companyId:company.id,
+            title:'Стройка',
+            address:'Улица пушкина дом калатушкина',
+            customer:'Влад Петров',
+            startDate:new Date('2026-12-01'),
+            endDate:new Date('2027-06-30')
+        }})
+        const project2=await prisma.project.create({data:{
+            companyId:company.id,
+            title:'Аренда техники',
+            address:'Улица Маркова дом 4 квартира 5',
+            customer:'Петя Максимов',
+            startDate:new Date('2026-12-07'),
+            endDate:new Date('2027-06-21')
+        }})
+        const project3=await prisma.project.create({data:{
+            companyId:company.id,
+            title:'Ремонт',
+            address:'Улица Ленина дом 2',
+            customer:'Михаил Карпов',
+            startDate:new Date('2026-12-03'),
+            endDate:new Date('2027-06-20')
+        }})
+    }catch(error){
+        console.error(error)
+    }
+}
+
+const createTechnic=async()=>{
+    try{
+        const company=await prisma.company.findFirst({where:{id:1}})
+        if(!company)return
+        const technic1=await prisma.equipment.create({data:{
+            companyId:company.id,
+            name:'CAT 320',
+            type:'Трактор',
+            location:'Казань'
+        }})
+        const technic2=await prisma.equipment.create({data:{
+            companyId:company.id,
+            name:'JCB 4CX',
+            type:'Экскаватор',
+            location:'Пермь'
+        }})
+
+    }catch(error){
+        console.error(error)
+    }
+}
+
+const createWorder=async()=>{
+    try{
+        const company=await prisma.company.findFirst({where:{id:1}})
+        if(!company)return
+        const worker1=await prisma.user.create({data:{
+            companyId:company.id,
+            email:'worker11@gmail.com',
+            passwordHash:await bcrypt.hash('passforworker',10),
+            name:'Петр',
+            role:'WORKER'
+        }})
+        const worker2=await prisma.user.create({data:{
+            companyId:company.id,
+            email:'worker22@gmail.com',
+            passwordHash:await bcrypt.hash('passforworker',10),
+            name:'Петр',
+            role:'WORKER'
+        }})
+
+    }catch(error){
+        console.error(error)
+    }
+}
+
 const main=async()=>{
-    await newAdmin()
-    await newRequests()
+    // await newAdmin()
+    // await newRequests()
+    // await createObject()
+    // await createTechnic()
+    //await createWorder()
 }
 main()
